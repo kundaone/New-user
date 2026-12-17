@@ -40,6 +40,11 @@
     .festival-wish-banner .fw-badge { display: inline-block; background: #ea580c; color: #fff; font-size: 0.66rem; font-weight: 900; padding: 2px 8px; border-radius: 999px; margin-bottom: 4px; }
     .festival-wish-banner .fw-msg { font-size: 0.9rem; font-weight: 900; line-height: 1.4; }
 
+    /* DAILY CHECK-IN STREAK CARD */
+    .checkin-streak-card { background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%); border: 1.5px solid #4ade80; border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .checkin-streak-card .ci-title { font-size: 0.9rem; font-weight: 900; color: #166534; }
+    .checkin-streak-card .ci-sub { font-size: 0.76rem; font-weight: 700; color: #15803d; margin-top: 2px; }
+
     /* DELIVERY SLOT, FRESH CATCH LOCK, RAIN & COD POPUP BANNERS */
     .delivery-slot-banner { background: #eff6ff; border: 1.5px solid #93c5fd; color: #0b2545; border-radius: 14px; padding: 11px 13px; margin-bottom: 12px; }
     .delivery-slot-banner.preorder { background: #fffbeb; border-color: #fcd34d; color: #78350f; }
@@ -317,6 +322,15 @@
     <div id="festivalGreetingBanner" class="festival-wish-banner">
       <span class="fw-badge">🚩 ನಮ್ಮ ಊರಿನ ಶುಭಾಶಯ (Local Wishes)</span>
       <div class="fw-msg" id="festivalGreetingText"></div>
+    </div>
+
+    <!-- DAILY CHECK-IN ₹2 KUNDACOINS STREAK CARD -->
+    <div id="dailyCheckInCard" class="checkin-streak-card">
+      <div>
+        <div class="ci-title">🪙 Daily Check-In: ಪ್ರತಿದಿನ ₹2 KundaCoins!</div>
+        <div class="ci-sub" id="dailyCheckInStatusText">7 ದಿನದ Streak ಪೂರ್ಣಗೊಂಡಾಗ +₹10 ಹೆಚ್ಚುವರಿ ಬೋನಸ್!</div>
+      </div>
+      <button type="button" class="btn btn-sm btn-success" id="dailyCheckInBtn" onclick="claimDailyCheckInCoins()">🎁 Claim ₹2</button>
     </div>
 
     <div id="homeDeliverySlotBanner" class="delivery-slot-banner">
@@ -1126,7 +1140,7 @@
       if (st !== "delivered" && st !== "completed") return;
 
       if (!mapObj[cleanPhone]) {
-        mapObj[cleanPhone] = { balance: 0, creditedOrders: [], redeemedOrders: [] };
+        mapObj[cleanPhone] = { balance: 0, creditedOrders: [], redeemedOrders: [], lastCheckInDate: "", checkInStreak: 0 };
       }
       if (!Array.isArray(mapObj[cleanPhone].creditedOrders)) mapObj[cleanPhone].creditedOrders = [];
       if (!Array.isArray(mapObj[cleanPhone].redeemedOrders)) mapObj[cleanPhone].redeemedOrders = [];
@@ -1165,6 +1179,90 @@
     }
   }
 
+  /* =========================================================
+     DAILY CHECK-IN ₹2 KUNDACOINS STREAK
+  ========================================================= */
+  function getTodayDateKey() {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  }
+
+  function getYesterdayDateKey() {
+    const d = new Date(Date.now() - 86400000);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  }
+
+  function renderDailyCheckInCard() {
+    const statusEl = document.getElementById("dailyCheckInStatusText");
+    const btn = document.getElementById("dailyCheckInBtn");
+    if (!statusEl || !btn) return;
+
+    const cleanPhone = getCurrentUserPhone();
+    const today = getTodayDateKey();
+    const mapObj = getKundaCoinsMap();
+    const userObj = cleanPhone ? (mapObj[cleanPhone] || {}) : {};
+    const lastClaimDate = String(userObj.lastCheckInDate || "");
+    const streak = Math.max(0, safeNum(userObj.checkInStreak, 0));
+
+    if (lastClaimDate === today) {
+      btn.disabled = true;
+      btn.textContent = "✅ ಇಂದಿನ ನಾಣ್ಯ ಪಡೆಯಲಾಗಿದೆ — ನಾಳೆ ಮತ್ತೆ ಬನ್ನಿ!";
+      statusEl.textContent = `🔥 ಪ್ರಸ್ತುತ Streak: ದಿನ ${streak}/7 • ನಾಳೆ ಮತ್ತೆ ₹2 ಪಡೆಯಿರಿ!`;
+    } else {
+      btn.disabled = false;
+      const nextDay = lastClaimDate === getYesterdayDateKey() ? (streak % 7) + 1 : 1;
+      btn.textContent = nextDay === 7 ? "🎁 Claim ₹2 + ₹10 Bonus!" : "🎁 Claim ₹2";
+      statusEl.textContent = nextDay === 7
+        ? "🔥 ಇಂದು Day 7 Streak! ₹2 + ₹10 ಹೆಚ್ಚುವರಿ ಬೋನಸ್ ಪಡೆಯಿರಿ!"
+        : `🔥 Day ${nextDay}/7 Streak • 7ನೇ ದಿನ +₹10 ಹೆಚ್ಚುವರಿ ಬೋನಸ್!`;
+    }
+  }
+
+  window.claimDailyCheckInCoins = function() {
+    const cleanPhone = getCurrentUserPhone();
+    if (!cleanPhone) { toast("ಮೊದಲು Login ಮಾಡಿ."); return; }
+
+    const today = getTodayDateKey();
+    const yesterday = getYesterdayDateKey();
+    const mapObj = getKundaCoinsMap();
+
+    if (!mapObj[cleanPhone]) {
+      mapObj[cleanPhone] = { balance: 0, creditedOrders: [], redeemedOrders: [], lastCheckInDate: "", checkInStreak: 0 };
+    }
+
+    const userObj = mapObj[cleanPhone];
+    if (String(userObj.lastCheckInDate || "") === today) {
+      toast("✅ ಇಂದಿನ ನಾಣ್ಯ ಪಡೆಯಲಾಗಿದೆ — ನಾಳೆ ಮತ್ತೆ ಬನ್ನಿ!");
+      renderDailyCheckInCard();
+      return;
+    }
+
+    const prevStreak = Math.max(0, safeNum(userObj.checkInStreak, 0));
+    const newStreak = String(userObj.lastCheckInDate || "") === yesterday ? (prevStreak % 7) + 1 : 1;
+    const bonus = newStreak === 7 ? 10 : 0;
+    const totalEarned = 2 + bonus;
+
+    userObj.balance = Math.max(0, Math.round(safeNum(userObj.balance, 0) + totalEarned));
+    userObj.lastCheckInDate = today;
+    userObj.checkInStreak = newStreak;
+
+    saveKundaCoinsMap(mapObj);
+    renderDailyCheckInCard();
+    refreshKundaCoinsLabels();
+    if (document.getElementById("profileKundaCoinsDisplay")) {
+      document.getElementById("profileKundaCoinsDisplay").textContent = `₹${userObj.balance} (${userObj.balance} KundaCoins)`;
+    }
+    toast(bonus > 0
+      ? `🎉 Day 7 Streak Complete! ₹2 + ₹10 ಬೋನಸ್ (ಒಟ್ಟು ₹12) KundaCoins ಜಮಾ ಆಗಿದೆ!`
+      : `✅ ₹2 KundaCoins ಜಮಾ ಆಗಿದೆ! Streak: Day ${newStreak}/7`);
+  };
+
   window.toggleUseKundaCoins = function(checked) {
     const avail = getUserKundaCoinsBalance();
     if (checked && avail <= 0) {
@@ -1195,7 +1293,7 @@
     return nowMs <= expMs;
   }
 
-  function renderAutoTaxiDirectory() {
+  window.renderAutoTaxiDirectory = function() {
     const sec = document.getElementById("autoTaxiDirectorySection");
     const listBox = document.getElementById("autoTaxiDriversList");
     const standSel = document.getElementById("autoTaxiStandFilter");
@@ -1214,16 +1312,16 @@
 
     if (standSel) {
       const prevStand = standSel.value || "ALL";
-      const stands = Array.from(new Set(activeDrivers.map(d => String(d.standZone || d.stand || "").trim()).filter(Boolean)));
+      const stands = Array.from(new Set(activeDrivers.map(d => String(d.standZone || d.stand || d.zone || "").trim()).filter(Boolean)));
       standSel.innerHTML = `<option value="ALL">📍 ಎಲ್ಲಾ Stand / Zone</option>` + stands.map(st => `<option value="${esc(st)}">${esc(st)}</option>`).join("");
       if (stands.includes(prevStand)) standSel.value = prevStand;
     }
 
-    const selectedStand = (standSel ? standSel.value : "ALL") || "ALL";
+    const selectedVal = (standSel ? standSel.value : "ALL") || "ALL";
     const filtered = activeDrivers.filter(d => {
-      if (selectedStand === "ALL") return true;
-      const drvStand = String(d.standZone || d.stand || "").trim().toLowerCase();
-      return drvStand === selectedStand.trim().toLowerCase();
+      if (selectedVal === "ALL") return true;
+      const drvStand = String(d.stand || d.standZone || d.zone || "").trim().toLowerCase();
+      return drvStand === selectedVal.trim().toLowerCase();
     });
 
     if (!filtered.length) {
@@ -1238,7 +1336,7 @@
       const photoHtml = isSafeUrl(d.photoUrl)
         ? `<img src="${esc(d.photoUrl)}" alt="${esc(d.name || "")}" onerror="this.outerHTML='🚖'">`
         : "🚖";
-      const standLabel = d.standZone || d.stand || "-";
+      const standLabel = d.standZone || d.stand || d.zone || "-";
 
       return `
         <div class="driver-card">
@@ -1257,7 +1355,7 @@
         </div>
       `;
     }).join("");
-  }
+  };
 
   window.onDriverContactClick = async function(driverId, channel) {
     const drivers = getAutoTaxiDrivers();
@@ -1644,7 +1742,7 @@
       if (pEl && !pEl.value) pEl.value = p.phone || "";
     }
     renderFestivalGreetingBanner();
-    renderAutoTaxiDirectory();
+    window.renderAutoTaxiDirectory();
     renderCatalog();
   };
 
@@ -2014,12 +2112,13 @@
     }
     refreshKundaCoinsLabels();
     syncKundaCoinsFromDeliveredOrders(getOrders());
+    renderDailyCheckInCard();
     applyHeaderTagline();
     renderFestivalGreetingBanner();
     updateDeliverySlotBanners();
     renderZones();
     renderCats();
-    renderAutoTaxiDirectory();
+    window.renderAutoTaxiDirectory();
     renderCatalog();
     renderMediaAdSlider();
     renderAvailableCouponChips();
@@ -2185,12 +2284,13 @@
     if (forceRefresh || snap !== lastSnapshot) {
       lastSnapshot = snap;
       refreshKundaCoinsLabels();
+      renderDailyCheckInCard();
       applyHeaderTagline();
       renderFestivalGreetingBanner();
       updateDeliverySlotBanners();
       renderZones();
       renderCats();
-      renderAutoTaxiDirectory();
+      window.renderAutoTaxiDirectory();
       renderCatalog();
       renderMediaAdSlider();
       renderAvailableCouponChips();
@@ -2615,7 +2715,7 @@
     autoTaxiPanelOpen = (k === AUTO_TAXI_CAT_KEY);
     selectedHotelShopId = null;
     renderCats();
-    renderAutoTaxiDirectory();
+    window.renderAutoTaxiDirectory();
     renderCatalog();
   };
   window.openHotelMenu = function(shopId) {
@@ -3052,7 +3152,7 @@
     if (safeNum(orderObj.kundaCoinsRedeemed, 0) > 0) {
       const cleanPhone = normalizePhone10(orderObj.phone || "");
       const mapObj = getKundaCoinsMap();
-      if (!mapObj[cleanPhone]) mapObj[cleanPhone] = { balance: 0, creditedOrders: [], redeemedOrders: [] };
+      if (!mapObj[cleanPhone]) mapObj[cleanPhone] = { balance: 0, creditedOrders: [], redeemedOrders: [], lastCheckInDate: "", checkInStreak: 0 };
       if (!Array.isArray(mapObj[cleanPhone].redeemedOrders)) mapObj[cleanPhone].redeemedOrders = [];
       if (!mapObj[cleanPhone].redeemedOrders.includes(String(orderObj.id))) {
         mapObj[cleanPhone].balance = Math.max(0, Math.round(safeNum(mapObj[cleanPhone].balance, 0) - safeNum(orderObj.kundaCoinsRedeemed, 0)));
@@ -3201,9 +3301,10 @@
   checkMandatorySessionOnStart();
   setInterval(() => {
     if (document.getElementById("mainAppShell").style.display !== "none") {
+      renderDailyCheckInCard();
       renderFestivalGreetingBanner();
       updateDeliverySlotBanners();
-      renderAutoTaxiDirectory();
+      window.renderAutoTaxiDirectory();
       renderFamilyWalletTopUpPacks();
       renderTopPromotersLeaderboard();
       pullCustomerCloud();
